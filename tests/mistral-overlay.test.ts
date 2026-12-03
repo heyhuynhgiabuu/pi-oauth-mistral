@@ -66,6 +66,14 @@ test("hides models a subscription key cannot call and keeps the rest", () => {
   assert.ok(models.includes("mistral-medium-3.5"));
 });
 
+// A Vibe-scoped key answers 403 api_key_scope_not_allowed for GLM 5.4, so
+// offering it only produces a failed send.
+test("hides GLM 5.4 even when Pi's catalog lists it", () => {
+  const models = ids(subscriptionModels([model("zai-glm-5-4"), model("zai-glm-5-3")]));
+  assert.ok(!models.includes("zai-glm-5-4"));
+  assert.ok(models.includes("zai-glm-5-3"));
+});
+
 test("adds the reasoning efforts Pi's catalog leaves out", () => {
   const [glm, deepseek] = subscriptionModels([model("zai-glm-5-2"), model("deepseek-v4-1-flash-1017")]);
   assert.ok(glm && deepseek);

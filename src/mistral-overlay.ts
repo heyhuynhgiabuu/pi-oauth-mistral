@@ -16,6 +16,9 @@ const UNAVAILABLE_MODELS = new Set([
   "mistral-large-4-0-8",
   "mistral-nemo",
   "pixtral-large-latest",
+  // GA since 2026-12-02, but a Vibe-scoped key gets 403 api_key_scope_not_allowed
+  // for it while the same key calls zai-glm-5-3 (checked 2026-12-03).
+  "zai-glm-5-4",
 ]);
 
 // Kept as a safety net for hosts whose catalog omits them. On Pi 1.5.0 every
@@ -49,9 +52,9 @@ const LARGE_4_MAX_TOKENS = 32_768;
 function missingModels(models: Model<Api>[]): Model<Api>[] {
   const known = new Set(models.map((model) => model.id));
   const baseUrl = models[0]?.baseUrl ?? MISTRAL_BASE_URL;
-  return MODELS.filter((model) => ALWAYS_OFFERED_MODELS.has(model.id) && !known.has(model.id)).map(
-    (model) => ({ ...model, provider: MISTRAL_PROVIDER_ID, baseUrl }) as Model<Api>,
-  );
+  return MODELS.filter(
+    (model) => ALWAYS_OFFERED_MODELS.has(model.id) && !known.has(model.id) && !UNAVAILABLE_MODELS.has(model.id),
+  ).map((model) => ({ ...model, provider: MISTRAL_PROVIDER_ID, baseUrl }) as Model<Api>);
 }
 
 function adjusted(model: Model<Api>): Model<Api> {
