@@ -18,6 +18,7 @@ Small by design — the upstream logic was already correct.
 - **Package rename.** `@heyhuynhgiabuu/pi-oauth-mistral`. The extension path and provider ids are unchanged, so `/login` and `/model` behave exactly as before.
 - **`/mistral-usage` command.** New in this fork: prints the Vibe Code and API allowances for the current period. See [Checking the allowances from Pi](#checking-the-allowances-from-pi).
 - **Stale comments corrected.** Upstream claimed Pi's catalog may lack `mistral-large-4`, `zai-glm-5-3` and `zai-glm-5-3-flash` until an online catalog arrives. Verified in 1.5.0: all three ship in the built-in catalog, and the `mistral` provider has no `fetchModels` hook, so no online catalog fetch happens for it.
+- **GLM 5.4 is hidden, not offered.** `zai-glm-5-4` went GA on 2026-12-02, but a Vibe-scoped sign-in answers `403 api_key_scope_not_allowed` (code `1912`) while the same credential calls `zai-glm-5-3`, and [Vibe's model list](https://docs.mistral.ai/vibe/code/cli/configuration) omits it. The id is in the hide list, so `/model` cannot pick a model that only fails on send, and no `MODELS` entry was added — that list also feeds the deprecated provider, which does not run the overlay. It is not an id problem: the dotted `zai-glm-5.4` is rejected with `400 invalid_model`, while the dashed id resolves and then gets the scope 403. Mistral's [launch post](https://mistral.ai/news/glm-5-4/) sells it to API customers (`$1.40` in / `$4.40` out per 1M); the sign-in credential this extension mints is a Vibe-scope key, so it is not one of them. The Admin Panel's Rate limits page does list `zai-glm-5-4`, but that page is per account and region and does not encode key scope.
 - **One test fixture replaced.** Upstream asserted on `pixtral-large-latest`, which no longer exists in the 1.5.0 catalog. The assertion now uses `labs-leanstral-1-5-1`, a model that is present and still hidden by the overlay.
 
 ## What upstream got right, and this fork keeps
@@ -28,6 +29,7 @@ The overlay is smaller than it looks. Verified against the 1.5.0 catalog:
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Hide `labs-leanstral-1-5-1`, `mistral-large-4-0-8`                      | **Yes** — both remain in the catalog                                                |
 | Hide the other 6 entries                                                | No — already absent from the 1.5.0 catalog (kept for older hosts on the peer range) |
+| Hide `zai-glm-5-4`                                                      | **Yes** — a Vibe-scoped sign-in gets 403 `api_key_scope_not_allowed` for it         |
 | `glm-5-2` / `zai-glm-5-2` / `deepseek-v4-1-flash-1017` reasoning levels | No — 1.5.0 already declares identical maps                                          |
 | `deepseek-v4-1-flash-1017` image input                                  | **Yes** — 1.5.0 declares `["text"]`                                                 |
 | **`mistral-large-4` output cap at 32,768**                              | **Yes, and this is the important one**                                              |
@@ -60,6 +62,8 @@ Upstream's README says the plan "includes a monthly usage budget shared across S
 | Included Vibe Code usage | Vibe Code, including this extension's sign-in | $150 / month |
 
 Measured on an Education plan (Pro with student discount): a request through this extension's OAuth sign-in moved the **Vibe Code** allowance, not the API one. That is the whole economic argument for using this instead of a plain Studio API key — a coding agent exhausts the API pool quickly, while the Vibe Code pool is 10x larger.
+
+One mechanism matters here: Mistral attributes a completion to the Vibe Code pool only when the request carries `metadata.call_source` — the official Vibe CLI stamps every request with it, Pi does not. Without the marker the same sign-in key is billed to the API pool (measured on 2026-12-04: identical requests differing only in that field moved one pool or the other in `/v1/billing/budget`). This extension injects the marker into every request that uses the sign-in, so the usage lands in the Vibe Code pool where it belongs. An earlier version of this extension did not, and traffic was mis-billed to the API pool.
 
 Both pay-as-you-go toggles were off, so exhausting an allowance stops usage rather than producing a bill. Check your own Admin Panel before relying on any figure here.
 

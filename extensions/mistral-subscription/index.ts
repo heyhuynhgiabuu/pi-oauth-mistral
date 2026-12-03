@@ -5,6 +5,8 @@ import { mistralOAuth } from "../../src/mistral-oauth.ts";
 import { subscriptionModels } from "../../src/mistral-overlay.ts";
 import { MISTRAL_BASE_URL, MISTRAL_PROVIDER_ID, MISTRAL_SUBSCRIPTION_PROVIDER_ID, MODELS } from "../../src/models.ts";
 import { describeUsage, fetchMistralUsage } from "../../src/mistral-usage.ts";
+import { isRecord } from "../../src/type-guards.ts";
+import { addVibeBillingMetadata } from "../../src/vibe-billing.ts";
 
 function warnIfDeprecated(model: ExtensionContext["model"], ctx: ExtensionContext) {
   if (model?.provider !== MISTRAL_SUBSCRIPTION_PROVIDER_ID) return;
@@ -43,6 +45,17 @@ export default function mistralSubscriptionExtension(pi: ExtensionAPI) {
     authHeader: true,
     models: [...MODELS],
     oauth: { ...mistralOAuth, name: "Mistral subscription (deprecated)" },
+  });
+
+  // Without metadata.call_source the same sign-in key is billed to the small
+  // API allowance instead of the Vibe Code one (see src/vibe-billing.ts).
+  pi.on("before_provider_request", (event, ctx) => {
+    if (!isRecord(event.payload) || typeof event.payload.model !== "string") return undefined;
+    for (const provider of [MISTRAL_PROVIDER_ID, MISTRAL_SUBSCRIPTION_PROVIDER_ID]) {
+      const model = ctx.modelRegistry.find(provider, event.payload.model);
+      if (model && ctx.modelRegistry.isUsingOAuth(model)) return addVibeBillingMetadata(event.payload);
+    }
+    return undefined;
   });
 
   pi.on("session_start", async (event, ctx) => {
